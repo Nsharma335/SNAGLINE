@@ -183,13 +183,13 @@ class EsnCusumDetector:
         # the reservoir shape, the generator seed, and the max(1, ...) clamp
         # below, and a fractional warmup_steps compares counts against a
         # float. Reject non-integers loudly like the float knobs below.
-        for label, value in (
+        for label, int_value in (
             ("reservoir_size", reservoir_size),
             ("warmup_steps", warmup_steps),
             ("seed", seed),
         ):
-            if isinstance(value, bool) or not isinstance(value, int):
-                raise ValueError(f"{label} must be an integer, got {value!r}")
+            if isinstance(int_value, bool) or not isinstance(int_value, int):
+                raise ValueError(f"{label} must be an integer, got {int_value!r}")
         if reservoir_size < 1:
             raise ValueError("reservoir_size must be >= 1")
         if cusum_k < 0.0:
