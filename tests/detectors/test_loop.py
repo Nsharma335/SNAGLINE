@@ -221,3 +221,23 @@ def test_a_callable_normalizer_keeps_hardened_detection_working() -> None:
     )
     fires = _fires(d, ["a#1", "b#1", "a#2", "a#3"])
     assert fires == [3]
+
+
+@pytest.mark.parametrize("bad_signature", [123, None, ["sig"], True])
+def test_non_string_signatures_are_dropped_before_counting(
+    bad_signature: object,
+) -> None:
+    """A non-string signature repeats literally across distinct tools and
+    must not count as loop evidence, like the empty signature (#958)."""
+    detector = LoopDetector(window_size=5, repeat_threshold=3)
+    for i in range(1, 4):
+        event = StepEvent(
+            step_id=str(i),
+            episode_id="ep",
+            timestamp=100.0 + i,
+            action_type="tool_call",
+            action_signature=bad_signature,  # type: ignore[arg-type]
+            tool_name=f"tool{i}",
+        )
+        assert detector.observe(event) is None
+    assert "ep" not in detector._windows

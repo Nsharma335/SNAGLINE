@@ -149,6 +149,11 @@ class SemanticGoalDriftDetector:
     ) -> None:
         if embedder is not None and not callable(embedder):
             raise ValueError("embedder must be callable or None")
+        # A string model name is what Config.semantic_drift_model carries, so
+        # passing it here is a one-character mistake; it used to latch the
+        # detector inert on first use (issue #1009), like a run-time failure.
+        if model_loader is not None and not callable(model_loader):
+            raise ValueError("model_loader must be callable or None")
         self._cfg = config or Config()
         centroid = baseline.embedding_centroid
         # A profile fitted structurally only carries no reference vectors:
@@ -171,7 +176,11 @@ class SemanticGoalDriftDetector:
                 "snagline.drift.fit_semantic_baseline)"
             )
         self._embedder: Embedder | None = embedder
-        self._model_loader = model_loader or self._make_default_model_loader()
+        # ``is None``, not truthiness: a callable object can be falsy (one that
+        # defines ``__len__`` or ``__bool__``) and must not be swapped for the default.
+        self._model_loader = (
+            self._make_default_model_loader() if model_loader is None else model_loader
+        )
         # Explicit injection skips heavy setup entirely (also the test path);
         # otherwise resolve lazily exactly once on first use.
         self._resolved = embedder is not None
@@ -465,6 +474,11 @@ def fit_semantic_baseline(
         for i, v in enumerate(vec):
             centroid[i] += v
         count += 1
+    if count == 0:
+        # Same contract as the structural fitter (#1085): an empty
+        # semantic profile persisted as a successful fit leaves the
+        # detector comparing against nothing.
+        raise ValueError("no usable events: nothing to fit a semantic baseline from")
     if centroid is not None:
         profile.embedding_centroid = [c / count for c in centroid]
         profile.embedding_count = count

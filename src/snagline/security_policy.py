@@ -102,6 +102,38 @@ def _reject_unimplemented_detector_settings(detector_settings: dict[str, Any]) -
         )
 
 
+def _validate_identifier(raw: dict[str, Any], field_name: str, default: str) -> str:
+    """Return the policy's ``name`` or ``version``, which must be a real string.
+
+    Neither is coerced with str() (issue #1047): a templating mistake used to
+    yield a policy named "None" or a version "1", accepted in silence. An
+    absent key keeps its default. Whitespace-only counts as empty:
+    compile_policy uses the name as the policy_id, and a blank one is as hard
+    to find as "None".
+    """
+    if field_name not in raw:
+        return default
+    val = raw[field_name]
+    if not isinstance(val, str):
+        raise PolicyValidationError(
+            f"Field {field_name!r} must be a non-empty string; got {type(val).__name__}"
+        )
+    if not val.strip():
+        raise PolicyValidationError(
+            f"Field {field_name!r} must be a non-empty string; got {val!r}"
+        )
+    return val
+
+
+def _validate_non_empty_roots(roots: list[str]) -> None:
+    """Reject empty or whitespace-only entries in ``allowed_roots``."""
+    for item in roots:
+        if not item.strip():
+            raise PolicyValidationError(
+                "Field 'allowed_roots' must not contain an empty entry"
+            )
+
+
 def validate_policy_dict(raw: dict[str, Any]) -> SecurityPolicySchema:
     """Strictly validate a raw policy dictionary against the security schema."""
     if not isinstance(raw, dict):
@@ -114,12 +146,9 @@ def validate_policy_dict(raw: dict[str, Any]) -> SecurityPolicySchema:
         if k not in KNOWN_POLICY_FIELDS:
             raise PolicyValidationError(f"Unknown field in security policy: {k!r}")
 
-    # 2. Version validation
-    version = str(raw.get("version", "1.0"))
-    if not version:
-        raise PolicyValidationError("Policy 'version' cannot be empty")
-
-    name = str(raw.get("name", "default_security_policy"))
+    # 2. Version and name validation
+    version = _validate_identifier(raw, "version", "1.0")
+    name = _validate_identifier(raw, "name", "default_security_policy")
 
     # 3. Profile & Default decision validation
     profile = raw.get("profile")
@@ -147,6 +176,7 @@ def validate_policy_dict(raw: dict[str, Any]) -> SecurityPolicySchema:
     denied_tools = _validate_str_list("denied_tools")
     ask_tools = _validate_str_list("ask_tools")
     allowed_roots = _validate_str_list("allowed_roots")
+    _validate_non_empty_roots(allowed_roots)
 
     # 5. Conflict checks
     allow_set = set(allowed_tools)

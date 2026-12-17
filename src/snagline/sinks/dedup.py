@@ -108,6 +108,10 @@ class DedupSink:
                 "sink is required: DedupSink needs an AlertSink to deliver "
                 "deduplicated alerts to; got None"
             )
+        if not callable(getattr(sink, "emit", None)):
+            raise ValueError(
+                f"sink must provide a callable emit method; got {type(sink).__name__}"
+            )
         self._sink = sink
         # A bool is an int subclass, so True would pass the finite check below
         # and quietly become a 1 second window (issue #876). It is a caller bug.

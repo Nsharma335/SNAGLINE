@@ -310,6 +310,17 @@ def test_valid_explicit_allowed_repeats_still_constructs() -> None:
     assert d.allowed_repeats == 3
 
 
+@pytest.mark.parametrize("bad_score", [True, False, "0.9", float("nan"), float("inf")])
+def test_non_finite_or_bool_explicit_score_rejected(bad_score: object) -> None:
+    with pytest.raises(ValueError, match="score must be a finite number"):
+        SideEffectGuardDetector(score=bad_score)  # type: ignore[arg-type]
+
+
+def test_valid_explicit_score_still_constructs() -> None:
+    d = SideEffectGuardDetector(score=0.9)
+    assert d.score == 0.9
+
+
 def test_fractional_allowed_repeats_blinds_the_guard():
     """A fractional tolerance can never equal the integer count (issue #328).
 

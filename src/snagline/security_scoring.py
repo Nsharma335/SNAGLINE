@@ -99,13 +99,53 @@ FINDING_SEVERITY_IMPACTS: dict[str, float] = {
 
 
 def _validate_sensitivity(value: float, label: str) -> float:
-    """Validate that a baseline sensitivity is finite and within [0.0, 100.0]."""
-    parsed = float(value)
+    """Validate that a baseline sensitivity is finite and within [0.0, 100.0].
+
+    Text, bytes and ``None`` are turned away before ``float()`` runs, because
+    ``float("50")`` and ``float(b"50")`` would accept them silently (#1014).
+    Other types still go through ``float()``, so ``Decimal`` and numpy scalars
+    keep working.
+    """
+    if isinstance(value, bool):
+        raise ValueError(f"{label} must be a number, not bool (got {value!r})")
+    if value is None or isinstance(value, (str, bytes, bytearray)):
+        raise ValueError(f"{label} must be a number; got {value!r}")
+    try:
+        parsed = float(value)
+    except OverflowError:
+        # an int too large for a float: a number, but far outside [0, 100]
+        raise ValueError(
+            f"{label} must be within [0.0, 100.0], got {value!r}"
+        ) from None
+    except (TypeError, ValueError):
+        raise ValueError(f"{label} must be a number; got {value!r}") from None
     if not math.isfinite(parsed):
         raise ValueError(f"{label} must be finite, got {value!r}")
     if not (0.0 <= parsed <= 100.0):
         raise ValueError(f"{label} must be within [0.0, 100.0], got {value!r}")
     return parsed
+
+
+def _validate_threshold(value: object, label: str) -> float:
+    """Return a threshold as a float, or raise ``ValueError`` naming it.
+
+    A str, bytes, ``None`` or other non-number used to reach the chained
+    range comparison below as-is and raise ``TypeError``, which a caller's
+    ``except ValueError`` guard did not see (issue #1008).
+
+    ``float()`` decides what a number is, so ``Decimal`` and ``Fraction``
+    thresholds keep working as they did before the guard. The text types are
+    turned away first because ``float("40")`` would accept them.
+    """
+    if value is None or isinstance(value, (bool, str, bytes, bytearray)):
+        raise ValueError(f"{label} must be a number; got {value!r}")
+    try:
+        return float(value)  # type: ignore[arg-type]
+    except OverflowError:
+        # an int too large for a float: a number, but far outside [0, 100]
+        raise ValueError(f"{label} must be within [0, 100]; got {value!r}") from None
+    except (TypeError, ValueError):
+        raise ValueError(f"{label} must be a number; got {value!r}") from None
 
 
 class SecurityScoringEngine:
@@ -119,12 +159,25 @@ class SecurityScoringEngine:
         unknown_tool_sensitivity: float = 25.0,
         fail_closed: bool = False,
     ) -> None:
-        if not (0.0 <= ask_threshold <= deny_threshold <= 100.0):
+        if isinstance(ask_threshold, bool) or isinstance(deny_threshold, bool):
+            raise ValueError(
+                f"Thresholds must be numbers, not bool (got ask={ask_threshold!r}, deny={deny_threshold!r})"
+            )
+        ask = _validate_threshold(ask_threshold, "ask_threshold")
+        deny = _validate_threshold(deny_threshold, "deny_threshold")
+        try:
+            # Compare the values as given, as before #1008: a Fraction a hair
+            # above 100 must not round onto the boundary and pass.
+            in_range = bool(0.0 <= ask_threshold <= deny_threshold <= 100.0)
+        except (TypeError, ArithmeticError):
+            # two exact types that do not compare (Decimal with Fraction), or Decimal("NaN")
+            in_range = 0.0 <= ask <= deny <= 100.0
+        if not in_range:
             raise ValueError(
                 f"Invalid thresholds: expected 0 <= ask ({ask_threshold}) <= deny ({deny_threshold}) <= 100"
             )
-        self.ask_threshold = float(ask_threshold)
-        self.deny_threshold = float(deny_threshold)
+        self.ask_threshold = ask
+        self.deny_threshold = deny
         # Reject non-finite or out-of-range sensitivities at construction rather
         # than at evaluate(): NaN collapses threshold checks to False, and
         # negative values cancel critical findings into a 0.0 "allow" score (issue #802).
@@ -134,8 +187,19 @@ class SecurityScoringEngine:
         self.fail_closed = fail_closed
 
         self.tool_sensitivities: dict[str, float] = dict(DEFAULT_TOOL_SENSITIVITIES)
+        if tool_sensitivities is not None and not isinstance(
+            tool_sensitivities, Mapping
+        ):
+            raise ValueError(
+                "tool_sensitivities must be a mapping of tool name to sensitivity; "
+                f"got {type(tool_sensitivities).__name__}"
+            )
         if tool_sensitivities:
             for k, v in tool_sensitivities.items():
+                if not isinstance(k, str):
+                    raise ValueError(
+                        f"tool_sensitivities keys must be strings; got {k!r}"
+                    )
                 self.tool_sensitivities[k.lower()] = _validate_sensitivity(
                     v, f"tool_sensitivities[{k!r}]"
                 )

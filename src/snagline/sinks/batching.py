@@ -71,6 +71,10 @@ class BatchingSink:
                 "sink is required: BatchingSink needs an AlertSink to batch "
                 "deliveries to; got None"
             )
+        if not callable(getattr(sink, "emit", None)):
+            raise ValueError(
+                f"sink must provide a callable emit method; got {type(sink).__name__}"
+            )
         self._sink = sink
         # ``max_batch`` bounds the queue between interval ticks, so the clamp
         # below only guards the size of a *valid* request. A ``bool`` or

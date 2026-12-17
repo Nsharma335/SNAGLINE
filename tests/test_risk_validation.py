@@ -266,3 +266,26 @@ def test_failure_risk_rejects_bare_bytes_superseding_triggers() -> None:
             1.0,
             supersedes=b"loop",  # type: ignore[arg-type]
         )
+
+
+def test_failure_risk_rejects_non_string_and_empty_ids() -> None:
+    for field in ("episode_id", "step_id"):
+        for bad_id in (123, None, ""):
+            kwargs: dict[str, Any] = {
+                "episode_id": "ep-1",
+                "step_id": "step-1",
+                "score": 0.5,
+                "trigger": "loop",
+                "detail": "detail",
+                "timestamp": 1.0,
+            }
+            kwargs[field] = bad_id
+            with pytest.raises(
+                ValueError, match=rf"{field} must be a non-empty string"
+            ):
+                FailureRisk(**kwargs)
+
+
+def test_failure_risk_accepts_valid_ids() -> None:
+    risk = FailureRisk("ep-1", "step-1", 0.5, "loop", "detail", 1.0)
+    assert risk.episode_id == "ep-1" and risk.step_id == "step-1"

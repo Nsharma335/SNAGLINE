@@ -53,6 +53,7 @@ The trigger string is API: CONTINUUM's policy table maps
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from snagline.config import Config
@@ -93,6 +94,17 @@ class SideEffectGuardDetector:
             if allowed_repeats is not None
             else cfg.side_effect_allowed_repeats
         )
+        # The score range check below passes bools (True is 1) and raises a
+        # bare TypeError on strings, so guard the type here like the other
+        # numeric knobs: a bool or non-finite score would otherwise be stored
+        # raw, and FailureRisk construction would reject it later at fire
+        # time, after the occurrence was already counted.
+        if score is not None and (
+            isinstance(score, bool)
+            or not isinstance(score, (int, float))
+            or not math.isfinite(score)
+        ):
+            raise ValueError(f"score must be a finite number, got {score!r}")
         self.score = score if score is not None else cfg.side_effect_score
         if self.allowed_repeats < 1:
             raise ValueError("allowed_repeats must be >= 1")

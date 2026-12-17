@@ -170,6 +170,11 @@ def test_missing_wrapped_sink_is_rejected() -> None:
         BatchingSink(None)  # type: ignore[arg-type]
 
 
+def test_sink_without_callable_emit_is_rejected() -> None:
+    with pytest.raises(ValueError, match="sink must provide a callable emit method"):
+        BatchingSink(object())  # type: ignore[arg-type]
+
+
 def test_real_sink_still_constructs_and_emits() -> None:
     inner = _RecordingSink()
     sink = BatchingSink(inner, max_batch=1000, flush_interval=0.05)

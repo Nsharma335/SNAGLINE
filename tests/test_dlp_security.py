@@ -405,6 +405,13 @@ def test_scan_text_empty_and_whitespace() -> None:
     assert inspect_payload(True) == ()
 
 
+def test_scan_text_rejects_bytes_payload_issue_1021() -> None:
+    with pytest.raises(ValueError, match="text must be a string; got bytes"):
+        scan_text(b"ssn 123-45-6789")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="text must be a string; got bytearray"):
+        scan_text(bytearray(b"ssn 123-45-6789"))  # type: ignore[arg-type]
+
+
 def test_credit_card_brand_variants() -> None:
     # Mastercard (16 digits starting with 55)
     hits_mc = scan_text("Mastercard: 5500-0000-0000-0004")
@@ -759,3 +766,46 @@ def test_dlp_config_accepts_builtin_and_secret_ids() -> None:
     assert cfg.enabled_rules == frozenset({"us_ssn", "secret:aws_access_key"})
     matches = scan_text("SSN 123-45-6789", cfg)
     assert [m.rule_id for m in matches] == ["us_ssn"]
+
+
+def test_bytes_leaves_inspected_and_redacted_issue_1022() -> None:
+    """Bytes leaves inside payloads must be decoded, scanned, and redacted (#1022)."""
+    ssn = b"123-45-6789"
+    findings = inspect_payload({"k": ssn, "nested": [bytearray(ssn)]})
+    assert len(findings) == 2
+    assert all(f.rule_id == "us_ssn" for f in findings)
+    assert {f.path for f in findings} == {"k", "nested[0]"}
+
+    redacted = redact_payload({"k": ssn, "nested": [bytearray(ssn)], "ok": b"hello"})
+    assert isinstance(redacted["k"], bytes)
+    assert b"123-45-6789" not in redacted["k"]
+    assert b"REDACTED:us_ssn" in redacted["k"]
+    assert isinstance(redacted["nested"][0], bytearray)
+    assert b"123-45-6789" not in redacted["nested"][0]
+    assert redacted["ok"] == b"hello"
+
+    # Invalid UTF-8 bytes around a secret are preserved byte-for-byte
+    corrupted = b"\xff\xfe " + ssn + b" \x80"
+    redacted_corrupted = redact_payload({"v": corrupted})["v"]
+    assert redacted_corrupted.startswith(b"\xff\xfe ")
+    assert redacted_corrupted.endswith(b" \x80")
+    assert ssn not in redacted_corrupted
+
+    # Unredacted bytearray is copied rather than aliased
+    clean_buf = bytearray(b"clean")
+    out_buf = redact_payload({"buf": clean_buf})["buf"]
+    clean_buf[:] = ssn
+    assert out_buf == b"clean"
+
+    # Oversized bytes leaf is flagged as truncated by as_authorize_rule
+    rule = as_authorize_rule()
+    verdict = rule(
+        ToolRequest(
+            tool_name="fetch",
+            action="egress",
+            resource=None,
+            tool_input={"body": b"x" * 4097},
+        )
+    )
+    assert verdict is not None
+    assert verdict.decision == "deny"

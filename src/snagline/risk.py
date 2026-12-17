@@ -130,6 +130,12 @@ class FailureRisk:
     superseded_by: tuple[TriggerType, ...] = ()
 
     def __post_init__(self) -> None:
+        # Identity fields: sinks, monitors and snapshots group on these
+        # (issue #922). A non-string or empty ID must not pass silently.
+        if not isinstance(self.episode_id, str) or not self.episode_id:
+            raise ValueError("episode_id must be a non-empty string")
+        if not isinstance(self.step_id, str) or not self.step_id:
+            raise ValueError("step_id must be a non-empty string")
         if not _is_finite_number(self.score) or not (0.0 <= self.score <= 1.0):
             raise ValueError("score must be a finite number in [0.0, 1.0]")
         if not _is_finite_number(self.timestamp):

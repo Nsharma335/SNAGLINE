@@ -421,6 +421,11 @@ def test_dedup_missing_wrapped_sink_is_rejected() -> None:
         DedupSink(None)  # type: ignore[arg-type]
 
 
+def test_dedup_sink_without_callable_emit_is_rejected() -> None:
+    with pytest.raises(ValueError, match="sink must provide a callable emit method"):
+        DedupSink(object())  # type: ignore[arg-type]
+
+
 def test_dedup_real_sink_still_constructs_and_emits() -> None:
     inner = _RecordingSink()
     sink = DedupSink(inner, cooldown_seconds=300.0)

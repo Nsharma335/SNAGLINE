@@ -233,13 +233,16 @@ class LoopDetector:
     def observe(self, event: StepEvent) -> FailureRisk | None:
         if not has_valid_timestamp(event, self.name):
             return None
-        # An empty signature carries none of the evidence loop detection runs on;
-        # comparing it literally would treat unrelated unsigned steps as repeats.
-        # Drop it before any mode sees it, as latency_anomaly drops unusable samples.
-        if not event.action_signature:
+        # An empty or non-string signature carries none of the evidence loop
+        # detection runs on; comparing it literally would treat unrelated
+        # unsigned steps as repeats (a non-string such as 123 repeats across
+        # distinct tools just like ""). Drop it before any mode sees it, as
+        # latency_anomaly drops unusable samples.
+        if not isinstance(event.action_signature, str) or not event.action_signature:
             logger.debug(
-                "snagline: loop ignoring step %r with empty action_signature",
+                "snagline: loop ignoring step %r with unusable action_signature %r",
                 event.step_id,
+                event.action_signature,
             )
             return None
         hardened = self._observe_hardened(event) if self._any_mode else None
