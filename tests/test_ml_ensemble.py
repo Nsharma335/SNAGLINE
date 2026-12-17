@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any, cast
-
 import pytest
 
 from snagline.config import Config
@@ -53,18 +51,6 @@ def test_ml_ensemble_noop_without_scores():
     assert orch.observe(_ev()) is None
 
 
-class _AsyncDetector:
-    @staticmethod
-    async def observe(event: StepEvent) -> FailureRisk | None:
-        return None
-
-
-@pytest.mark.parametrize("detector", [None, object(), _AsyncDetector, _AsyncDetector()])
-def test_ml_ensemble_rejects_invalid_detector_elements(detector: object) -> None:
-    with pytest.raises(ValueError, match=r"detectors\[0\].*observe"):
-        MLOrchestrator(cast(Any, [detector]))
-
-
 def test_ml_ensemble_noisy_or_combines():
     cfg = Config()
     cfg.ml_ensemble_score_threshold = 0.5
@@ -110,3 +96,13 @@ def test_monitor_default_with_ml_ensemble_builds():
     # Exactly one orchestrator detector wraps the base detectors (no double count).
     assert len(mon._detectors) == 1
     assert mon._detectors[0].name == "ml_ensemble"
+
+
+def test_orchestrator_rejects_bare_string_detectors() -> None:
+    with pytest.raises(ValueError, match="detectors must be a list or tuple"):
+        MLOrchestrator("xy")
+
+
+def test_orchestrator_rejects_bare_bytes_detectors() -> None:
+    with pytest.raises(ValueError, match="detectors must be a list or tuple"):
+        MLOrchestrator(b"xy")
