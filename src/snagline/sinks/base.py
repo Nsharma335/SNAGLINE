@@ -111,8 +111,7 @@ def _reject_unrepresentable(value: object, label: str) -> None:
             float(value)
         except OverflowError:
             raise ValueError(
-                f"{label} must be a finite number; {value!r} is too large to "
-                "represent"
+                f"{label} must be a finite number; {value!r} is too large to represent"
             ) from None
 
 
