@@ -58,7 +58,11 @@ from collections.abc import Callable
 from typing import Any
 
 from snagline.risk import FailureRisk
-from snagline.sinks.base import AlertSink, format_sink_repr
+from snagline.sinks.base import (
+    AlertSink,
+    _reject_unrepresentable,
+    format_sink_repr,
+)
 
 logger = logging.getLogger("snagline")
 
@@ -118,6 +122,7 @@ class DedupSink:
         # A non-numeric value (issue #914) raised a bare ``TypeError`` from
         # ``math.isfinite`` instead of the ``ValueError`` every other invalid
         # value gets for this knob, which configuration code handles uniformly.
+        _reject_unrepresentable(cooldown_seconds, "cooldown_seconds")
         if (
             isinstance(cooldown_seconds, bool)
             or not isinstance(cooldown_seconds, (int, float))

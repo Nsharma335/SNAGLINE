@@ -98,6 +98,24 @@ def validate_min_severity(min_severity: str | None) -> None:
         )
 
 
+def _reject_unrepresentable(value: object, label: str) -> None:
+    """Reject a finite integer too large for any float (issue #900).
+
+    ``math.isfinite`` converts its argument to ``float`` first, so a value such
+    as ``10**400`` raised ``OverflowError`` from the check itself instead of the
+    ``ValueError`` every other invalid value for the same knob gets. Treat it as
+    non-finite: no float deadline, interval, rate or cooldown can represent it.
+    """
+    if isinstance(value, int) and not isinstance(value, bool):
+        try:
+            float(value)
+        except OverflowError:
+            raise ValueError(
+                f"{label} must be a finite number; {value!r} is too large to "
+                "represent"
+            ) from None
+
+
 def validate_timeout(timeout: float) -> None:
     """Validate a sink POST wall-clock deadline (issue #805).
 
@@ -120,6 +138,7 @@ def validate_timeout(timeout: float) -> None:
     gets for this knob, which configuration code handles uniformly. Reject it
     here, ahead of the finite check, with the same message.
     """
+    _reject_unrepresentable(timeout, "timeout")
     if (
         isinstance(timeout, bool)
         or not isinstance(timeout, (int, float))

@@ -42,7 +42,11 @@ import threading
 import time
 
 from snagline.risk import FailureRisk
-from snagline.sinks.base import AlertSink, format_sink_repr
+from snagline.sinks.base import (
+    AlertSink,
+    _reject_unrepresentable,
+    format_sink_repr,
+)
 
 logger = logging.getLogger("snagline")
 
@@ -92,6 +96,7 @@ class BatchingSink:
         if isinstance(max_batch, bool) or not isinstance(max_batch, int):
             raise ValueError(f"max_batch must be an integer; got {max_batch!r}")
         self._max_batch = max(1, max_batch)
+        _reject_unrepresentable(flush_interval, "flush_interval")
         if (
             isinstance(flush_interval, bool)
             or not isinstance(flush_interval, (int, float))
@@ -124,6 +129,8 @@ class BatchingSink:
                 f"got {flush_interval!r}"
             )
         self._flush_interval = flush_interval
+        if max_per_second is not None:
+            _reject_unrepresentable(max_per_second, "max_per_second")
         if max_per_second is not None and (
             isinstance(max_per_second, bool)
             or not isinstance(max_per_second, (int, float))
