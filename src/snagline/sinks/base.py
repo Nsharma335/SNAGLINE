@@ -98,6 +98,19 @@ def validate_min_severity(min_severity: str | None) -> None:
         )
 
 
+def validate_log_level(level: int) -> None:
+    """Validate a Python logging level integer (rejects bool, float, str, and negatives)."""
+    if isinstance(level, bool) or not isinstance(level, int) or level < 0:
+        got = (
+            repr(level)
+            if isinstance(level, int) and not isinstance(level, bool)
+            else type(level).__name__
+        )
+        raise ValueError(
+            f"level must be a non-negative integer (for example logging.WARNING); got {got}"
+        )
+
+
 def validate_timeout(timeout: float) -> None:
     """Validate a sink POST wall-clock deadline (issue #805).
 

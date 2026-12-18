@@ -39,7 +39,11 @@ from snagline.risk import (
     SEVERITY_WARNING,
     FailureRisk,
 )
-from snagline.sinks.base import format_sink_repr, validate_min_severity
+from snagline.sinks.base import (
+    format_sink_repr,
+    validate_log_level,
+    validate_min_severity,
+)
 
 logger = logging.getLogger("snagline")
 
@@ -109,6 +113,7 @@ class ConsoleSink:
                 pass
         self._stream = stream if stream is not None else sys.stderr
         self._logger = logger
+        validate_log_level(level)
         self._level = level
         validate_min_severity(min_severity)
         self._min = min_severity
